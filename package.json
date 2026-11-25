@@ -1,6 +1,6 @@
 {
   "name": "@xeno-js/node",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Native Node.js HTTP server adapter and transport integration for Xeno.js with routing support and TypeScript.",
   "repository": {
     "type": "git",
