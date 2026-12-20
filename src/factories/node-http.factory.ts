@@ -8,7 +8,7 @@ import type {
   IRouteMatcher,
   XenoRegistry,
 } from '@xeno-js/core'
-import { Guards, STATUS_CODES } from '@xeno-js/core'
+import { Guards, HttpHelper, PayloadTooLargeError, STATUS_CODES } from '@xeno-js/core'
 
 import { NodeRequestMapper } from '../mappers/node-request.mappers'
 
@@ -24,7 +24,10 @@ export class NodeHttpFactory<
     private readonly _routeMatcher: IRouteMatcher,
     private readonly _dispatcher: IHttpDispatcher<TRegistry>,
     private readonly _adapter: IHttpAdapter,
-  ) {}
+    private readonly _maxBodyBytes?: number,
+  ) {
+    if (Guards.isDefined(_maxBodyBytes)) HttpHelper.assertBodySizeWithinLimit(0, _maxBodyBytes)
+  }
 
   create(): http.Server<typeof http.IncomingMessage, typeof http.ServerResponse> {
     return http.createServer((req, res) => {
@@ -37,7 +40,7 @@ export class NodeHttpFactory<
               error: `Route ${req.method} ${req.url} not found`,
             })
 
-          const rawBody = await NodeRequestMapper.parseBody(req)
+          const rawBody = await NodeRequestMapper.parseBody(req, this._maxBodyBytes)
           const incomingRequest = NodeRequestMapper.mapRequest(req, rawBody)
 
           const extendedRequest = this._adapter.adapt(incomingRequest)
@@ -53,9 +56,15 @@ export class NodeHttpFactory<
               routeResult.status,
               routeResult.data,
               routeResult.headers,
+              routeResult.bodyFormat,
             )
           }
         } catch (error) {
+          if (error instanceof PayloadTooLargeError) {
+            res.shouldKeepAlive = false
+            res.setHeader('Connection', 'close')
+            return NodeRequestMapper.mapResponse(res, 413, { error: error.message })
+          }
           NodeRequestMapper.mapResponse(res, STATUS_CODES.INTERNAL_SERVER_ERROR, {
             error: (error as Error).message,
           })
